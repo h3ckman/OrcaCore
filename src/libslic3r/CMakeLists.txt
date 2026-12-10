@@ -796,6 +796,11 @@ target_link_libraries(libslic3r
         ZLIB::ZLIB
     )
 
+if (ORCA_CORE_ONLY)
+    # Without the GUI, nothing else compiles NanoSVG's parser.
+    target_sources(libslic3r PRIVATE NanoSVGImplementation.cpp)
+endif ()
+
 if (CMAKE_SYSTEM_NAME STREQUAL "iOS")
     # OpenSSL isn't built for iOS. libslic3r uses it for MD5 only; compat/ios maps those
     # calls onto CommonCrypto.
