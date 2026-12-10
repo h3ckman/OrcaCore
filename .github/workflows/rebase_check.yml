@@ -1,0 +1,59 @@
+# Checks daily whether our commits rebase cleanly onto OrcaSlicer's newest stable release and
+# opens one issue per release: the commands to finish if they do, the conflicting files if not.
+# It pushes nothing; rebasing, building and tagging stay with a person (README, Version parity).
+# Runs from the default branch, the newest core/<tag>.
+name: Rebase check
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Try the rebase and report
+        run: |
+          current="${GITHUB_REF_NAME#core/}"
+          latest=$(gh release view --repo OrcaSlicer/OrcaSlicer --json tagName --jq .tagName)
+          title="Rebase onto OrcaSlicer $latest"
+          if [ "$latest" = "$current" ]; then echo "On $current, the newest release."; exit 0; fi
+          if [ -n "$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --search "\"$title\" in:title" --json number --jq '.[].number')" ]; then
+            echo "An issue for $latest exists."; exit 0
+          fi
+
+          # Commits only; Git fetches the trees and files the rebase touches.
+          git clone --quiet --filter=tree:0 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" fork
+          cd fork
+          git fetch --quiet --filter=tree:0 https://github.com/OrcaSlicer/OrcaSlicer.git \
+            "refs/tags/$current:refs/tags/$current" "refs/tags/$latest:refs/tags/$latest"
+          git switch --quiet -c "core/$latest"
+          count=$(git rev-list --count "$current..HEAD")
+          if git -c user.name=check -c user.email=check@localhost rebase --quiet --onto "$latest" "$current"; then
+            body="Our $count commits on \`core/$current\` rebase onto OrcaSlicer [$latest](https://github.com/OrcaSlicer/OrcaSlicer/releases/tag/$latest) without conflicts.
+
+          In a clone with the \`upstream\` remote:
+          \`\`\`bash
+          git fetch upstream --tags && git fetch origin
+          git switch -c core/$latest origin/core/$current && git rebase --onto $latest $current
+          ./build_core.sh -P ios -o ../orca-core-build   # each platform; fix recipes Orca changed
+          git push -u origin core/$latest
+          \`\`\`
+          Then tag \`core-v${latest#v}-r1\`, update the README's Version parity table, and make \`core/$latest\` the default branch."
+          else
+            files=$(git diff --name-only --diff-filter=U | sed 's/^/- `/; s/$/`/')
+            git rebase --abort
+            body="Our $count commits on \`core/$current\` don't rebase cleanly onto OrcaSlicer [$latest](https://github.com/OrcaSlicer/OrcaSlicer/releases/tag/$latest). The first conflicting commit touches:
+          $files
+
+          Rebase by hand (\`git rebase --onto $latest $current\` on a new \`core/$latest\`), then build, tag and release as the README says."
+          fi
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label type:task --label area:upstream --body "$body"
