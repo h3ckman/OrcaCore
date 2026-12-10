@@ -166,6 +166,9 @@ for slice in $SLICES; do
                 -DDEP_DOWNLOAD_DIR="$BUILD_ROOT/DL_CACHE" "${EXTRA_CMAKE_ARGS[@]}"
             cmake --build . --target deps
         )
+        # The dependencies' licences go into the prefix now, while their sources are here,
+        # so a prefix restored from a cache (without the deps build tree) still has them.
+        collect_licenses "$SLICE_DIR/deps" "$DEPS_PREFIX"
     fi
 
     if [[ "$BUILD_TARGET" == "all" || "$BUILD_TARGET" == "slicer" ]]; then

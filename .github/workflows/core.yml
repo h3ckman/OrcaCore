@@ -8,18 +8,31 @@
 #   git tag core-v2.5.3-r1 && git push origin core-v2.5.3-r1
 # A new platform is a build_core.sh platform plus its rows in the matrix.
 # Consumers (SlicerKit) record the release and the archives' SHA-256 and download them.
+#
+# Dependency cache: each slice's dependencies (Boost, TBB, CGAL…; most of the hour a slice
+# takes) are cached as an installed prefix, with their licences, keyed on deps/, this
+# build script, the runner image and the Xcode version. A tag run can only restore caches
+# saved on the default branch (GitHub scopes a cache to its ref), so pushes to core/**
+# branches, the weekly run and manual runs build and save it, and tags only restore it.
+# Before tagging a new core/<tag> branch, make it the default and let its push run finish.
+# Pushes to core/** build and check everything but publish nothing.
 name: Core
 
 on:
   push:
     tags: ["core-v*"]
+    branches: ["core/**"]
+    paths-ignore: ["**.md", ".github/ISSUE_TEMPLATE/**", ".github/workflows/rebase_check.yml"]
+  schedule:
+    - cron: "17 6 * * 1"   # weekly: keeps the default branch's dependency cache from expiring
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: core-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 defaults:
   run:
@@ -46,6 +59,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Check the tag names this version
+        if: startsWith(github.ref, 'refs/tags/')
         run: |
           version=$(sed -n 's/^set(SoftFever_VERSION "\(.*\)")/\1/p' version.inc)
           case "${GITHUB_REF_NAME}" in
@@ -60,10 +74,49 @@ jobs:
           xcodebuild -version
           brew install ninja autoconf automake libtool
 
-      - name: Build and pack
-        run: ./build_core.sh -P ${{ matrix.platform }} -p ${{ matrix.slice }} -a -o "$RUNNER_TEMP/core"
+      - name: Key the dependency cache
+        id: deps
+        run: |
+          xcode=$(xcodebuild -version | tr '\n' ' ' | shasum | cut -c1-12)
+          echo "key=core-deps-${{ matrix.platform }}-${{ matrix.slice }}-${ImageOS}-xcode${xcode}-${{ hashFiles('deps/**', 'build_core.sh') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the dependencies
+        id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/core/${{ matrix.slice }}/deps/OrcaSlicer_dep/usr/local
+          key: ${{ steps.deps.outputs.key }}
+
+      - name: Build the dependencies
+        if: steps.restore.outputs.cache-hit != 'true'
+        run: ./build_core.sh -P ${{ matrix.platform }} -p ${{ matrix.slice }} -d -o "$RUNNER_TEMP/core"
+
+      # Before the core installs into the same prefix, so the cache holds the dependencies
+      # only. Tag runs don't save: no later tag could restore it.
+      - name: Save the dependencies
+        if: steps.restore.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/core/${{ matrix.slice }}/deps/OrcaSlicer_dep/usr/local
+          key: ${{ steps.deps.outputs.key }}
+
+      - name: Build the slicing core and pack
+        if: github.event_name != 'schedule'
+        run: ./build_core.sh -P ${{ matrix.platform }} -p ${{ matrix.slice }} -s -a -o "$RUNNER_TEMP/core"
+
+      # The dependencies' licences must travel in the archive, cache hit or not.
+      - name: Check the licences
+        if: github.event_name != 'schedule'
+        run: |
+          lic="$RUNNER_TEMP/core/${{ matrix.slice }}/deps/OrcaSlicer_dep/usr/local/share/licenses"
+          ls "$lic" | tr '\n' ' '; echo
+          for d in Boost CGAL Eigen GMP MPFR OCCT OpenCV Qhull TBB; do
+            [[ -d "$lic/$d" ]] || { echo "::error::No licence for $d in the package"; exit 1; }
+          done
+          echo "Dependencies: ${{ steps.restore.outputs.cache-hit == 'true' && 'restored from the cache' || 'built' }}" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'schedule'
         with:
           name: core-${{ matrix.platform }}-${{ matrix.slice }}
           path: |
@@ -75,6 +128,7 @@ jobs:
   release:
     name: Publish the release
     needs: build
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
