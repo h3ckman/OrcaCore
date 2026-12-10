@@ -104,3 +104,10 @@ orcaslicer_add_cmake_project(OpenCV
        ${_clang_cl_flags}
 )
 
+
+ExternalProject_Add_Step(dep_OpenCV relocate
+    DEPENDEES install
+    COMMENT "Making OpenCV's CMake package relocatable"
+    COMMAND ${CMAKE_COMMAND} -DMODULES=${DESTDIR}/lib/cmake/opencv4/OpenCVModules.cmake
+            -DPREFIX=${DESTDIR} -P ${CMAKE_CURRENT_LIST_DIR}/relocate.cmake
+)
