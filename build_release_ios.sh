@@ -3,8 +3,10 @@
 # the simulator, or both. Each slice gets its own build directory:
 #   <build root>/<slice>/deps   the dependencies (DEPS_CORE_ONLY), installed into
 #                               OrcaSlicer_dep/usr/local
-#   <build root>/<slice>/core   libslic3r (ORCA_CORE_ONLY), static, with
-#                               compile_commands.json for code built against it
+#   <build root>/<slice>/core   libslic3r (ORCA_CORE_ONLY), installed into the same prefix as
+#                               the OrcaCore CMake package
+# The prefix is then self-contained and relocatable: a consumer sets CMAKE_PREFIX_PATH to it
+# and calls find_package(OrcaCore). -a also packs it as <build root>/OrcaCore-<version>-<slice>.tar.xz.
 # Uses CMake's own iOS support and Ninja; needs Xcode, CMake, Ninja, and autoconf,
 # automake and libtool for GMP and MPFR (brew install cmake ninja autoconf automake libtool).
 
@@ -18,13 +20,18 @@ IOS_DEPLOYMENT_TARGET="17.0"
 BUILD_CONFIG="Release"
 BUILD_ROOT=""
 
-while getopts ":dsp:t:o:c:j:h" opt; do
+ARCHIVE=0
+
+while getopts ":dsap:t:o:c:j:h" opt; do
   case "${opt}" in
     d )
         BUILD_TARGET="deps"
         ;;
     s )
         BUILD_TARGET="slicer"
+        ;;
+    a )
+        ARCHIVE=1
         ;;
     p )
         case "$OPTARG" in
@@ -48,6 +55,7 @@ while getopts ":dsp:t:o:c:j:h" opt; do
     h ) echo "Usage: ./build_release_ios.sh [-d|-s] [-p simulator|device|all] [-- CMAKE_ARGS...]"
         echo "   -d: Build deps only"
         echo "   -s: Build the slicing core only (deps must be built)"
+        echo "   -a: Also pack each slice's prefix as <build root>/OrcaCore-<version>-<slice>.tar.xz"
         echo "   -p: Platform: simulator, device, or all (default)"
         echo "   -t: Minimum iOS version, default 17.0"
         echo "   -o: Build root, default ./build_ios. Each slice builds in <root>/<slice>"
@@ -129,10 +137,19 @@ for slice in $SLICES; do
             -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=BOTH \
             -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH \
             -DCMAKE_IGNORE_PREFIX_PATH="/opt/homebrew;/usr/local;/opt/local" \
+            -DCMAKE_INSTALL_PREFIX="$DEPS_PREFIX" \
             -DSLIC3R_PCH=OFF \
-            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
             "${EXTRA_CMAKE_ARGS[@]}"
-        cmake --build "$SLICE_DIR/core" --target libslic3r
+        cmake --build "$SLICE_DIR/core"
+        cmake --install "$SLICE_DIR/core"
+    fi
+
+    if [[ "$ARCHIVE" == "1" ]]; then
+        version=$(sed -n 's/^set(SoftFever_VERSION "\(.*\)")/\1/p' "$PROJECT_DIR/version.inc")
+        archive="$BUILD_ROOT/OrcaCore-$version-ios-$slice.tar.xz"
+        echo "** Packing $archive"
+        tar -C "$DEPS_PREFIX" -cJf "$archive" .
+        shasum -a 256 "$archive" | cut -d' ' -f1 > "$archive.sha256"
     fi
 done
 
