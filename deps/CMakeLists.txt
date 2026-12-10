@@ -470,11 +470,15 @@ if (NOT DEPS_CORE_ONLY)
     endif()
 endif ()
 
+# Ask about the build directory, not the shell's: the patch steps below need
+# --directory only when the dependency sources are unpacked inside this git work tree.
 execute_process(
     COMMAND ${GIT_EXECUTABLE} rev-parse --is-inside-work-tree
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
     RESULT_VARIABLE REV_PARSE_RESULT
     OUTPUT_VARIABLE REV_PARSE_OUTPUT
     OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET
 )
 
 # Will output "true" and have a 0 return code if within a git repo
