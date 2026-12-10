@@ -31,7 +31,11 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 345
     strategy:
-      fail-fast: true
+      # Each slice takes about an hour; one slice failing (or GitHub not finding a runner for
+      # it) mustn't cancel the others. Re-run only the failed job (Actions › Re-run failed
+      # jobs, or `gh run rerun <id> --failed`): finished slices keep their artifacts and the
+      # release job runs once every slice has passed.
+      fail-fast: false
       matrix:
         include:
           - { platform: ios, slice: device, runner: "${{ vars.MACOS_RUNNER || 'macos-26' }}" }
