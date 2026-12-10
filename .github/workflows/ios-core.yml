@@ -1,0 +1,95 @@
+# Builds OrcaSlicer's slicing core for iOS (build_release_ios.sh) and publishes it as a
+# GitHub release: per slice, the OrcaCore package with its dependencies, as a relocatable
+# prefix (OrcaCore-<version>-ios-<device|simulator>.tar.xz) with its SHA-256.
+#
+# Started by pushing a tag ios-core-v<Orca version>-r<n> on an ios/<tag> branch (a tag
+# carries this file, while a manual start would need it on the default branch):
+#   git tag ios-core-v2.5.3-r1 && git push origin ios-core-v2.5.3-r1
+# Consumers (SlicerKit) record the release and the archives' SHA-256 and download them.
+name: iOS core
+
+on:
+  push:
+    tags: ["ios-core-v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-core-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build (${{ matrix.slice }})
+    runs-on: ${{ vars.IOS_RUNNER || 'macos-26' }}
+    timeout-minutes: 345
+    strategy:
+      fail-fast: true
+      matrix:
+        slice: [device, simulator]
+    env:
+      XCODE_VERSION: ${{ vars.XCODE_VERSION }}   # e.g. "27.1"; empty = the image default
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check the tag names this version
+        run: |
+          version=$(sed -n 's/^set(SoftFever_VERSION "\(.*\)")/\1/p' version.inc)
+          case "${GITHUB_REF_NAME}" in
+            ios-core-v"$version"-r[0-9]*) ;;
+            *) echo "::error::Tag ${GITHUB_REF_NAME} doesn't match OrcaSlicer $version (ios-core-v$version-r<n>)"; exit 1 ;;
+          esac
+
+      - name: Select Xcode and install build tools
+        run: |
+          if [ -n "$XCODE_VERSION" ]; then sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"; fi
+          xcodebuild -version
+          brew install ninja autoconf automake libtool
+
+      - name: Build and pack
+        run: ./build_release_ios.sh -a -p ${{ matrix.slice }} -o "$RUNNER_TEMP/ios"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: core-${{ matrix.slice }}
+          path: |
+            ${{ runner.temp }}/ios/OrcaCore-*.tar.xz
+            ${{ runner.temp }}/ios/OrcaCore-*.tar.xz.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publish the release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write   # the release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: core-*
+          merge-multiple: true
+          path: assets
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "OrcaSlicer's slicing core (libslic3r) and its dependencies for iOS, built from ${GITHUB_SHA:0:10} on \`${GITHUB_REF_NAME}\`."
+            echo
+            echo "Each archive is a relocatable prefix: unpack it anywhere, set \`CMAKE_PREFIX_PATH\` to it, and \`find_package(OrcaCore)\`."
+            echo
+            echo "| Archive | SHA-256 |"
+            echo "|---|---|"
+            for f in assets/*.tar.xz; do echo "| $(basename "$f") | \`$(cat "$f.sha256")\` |"; done
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "OrcaSlicer core for iOS (${GITHUB_REF_NAME#ios-core-})" --notes-file notes.md \
+            assets/*.tar.xz assets/*.sha256
