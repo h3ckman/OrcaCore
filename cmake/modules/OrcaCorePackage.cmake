@@ -1,7 +1,7 @@
 # Installs the slicing core of an ORCA_CORE_ONLY build as a relocatable CMake package,
 # OrcaCore: libslic3r and the libraries it links from deps_src, their headers, Orca's find
 # modules, and the data libslic3r reads while slicing (profiles, info, flush). Install it into
-# the dependency prefix (build_release_ios.sh does), and a consumer needs only that prefix:
+# the dependency prefix (build_core.sh does), and a consumer needs only that prefix:
 #   find_package(OrcaCore CONFIG REQUIRED)       # with CMAKE_PREFIX_PATH=<prefix>
 #   target_link_libraries(app PRIVATE OrcaCore::libslic3r)
 include(GNUInstallDirs)
