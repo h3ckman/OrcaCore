@@ -67,3 +67,5 @@ orcaslicer_add_cmake_project(OCCT
         -DBUILD_MODULE_Visualization=OFF
         ${_occt_compiler_args}
 )
+
+orcaslicer_relocate_package(OCCT lib/cmake/occt)

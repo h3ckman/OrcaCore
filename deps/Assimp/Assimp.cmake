@@ -41,3 +41,5 @@ orcaslicer_add_cmake_project(Assimp
 if (MSVC)
     add_debug_dep(dep_Assimp)
 endif ()
+
+orcaslicer_relocate_package(Assimp "lib/cmake/assimp-*")

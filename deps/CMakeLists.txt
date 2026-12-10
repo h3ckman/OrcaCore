@@ -308,6 +308,18 @@ endif()
 
 endfunction(orcaslicer_add_cmake_project)
 
+# After installing dep_<projectname>, makes its CMake package in <package_dir> (relative to
+# DESTDIR; wildcards allowed) relocatable: relative prefix paths, SDK libraries and frameworks by name
+# (relocate-package.cmake). For packages whose installed target files name absolute paths.
+function(orcaslicer_relocate_package projectname package_dir)
+    ExternalProject_Add_Step(dep_${projectname} relocate
+        DEPENDEES install
+        COMMENT "Making ${projectname}'s CMake package relocatable"
+        COMMAND ${CMAKE_COMMAND} -DDIR=${DESTDIR}/${package_dir} -DPREFIX=${DESTDIR}
+                -P ${PROJECT_SOURCE_DIR}/relocate-package.cmake
+    )
+endfunction()
+
 
 if (MSVC)
     if ("${CMAKE_SYSTEM_PROCESSOR}" STREQUAL "AMD64")
