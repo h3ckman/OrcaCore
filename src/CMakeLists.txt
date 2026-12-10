@@ -13,6 +13,12 @@ find_package(libnoise REQUIRED)
 
 add_subdirectory(libslic3r)
 
+# The slicing core alone: no GUI, no executables, and none of the post-build steps that
+# stage resources next to them.
+if (ORCA_CORE_ONLY)
+    return()
+endif ()
+
 if (SLIC3R_GUI)
     add_subdirectory(glad)
     # imgui, imguizmo, and hidapi are now included from deps_src
