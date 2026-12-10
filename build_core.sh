@@ -8,7 +8,8 @@
 #   <build root>/<slice>/deps   the dependencies (DEPS_CORE_ONLY), installed into
 #                               OrcaSlicer_dep/usr/local
 #   <build root>/<slice>/core   libslic3r (ORCA_CORE_ONLY), installed into the same prefix as
-#                               the OrcaCore CMake package
+#                               the OrcaCore CMake package, with every dependency's licence
+#                               under share/licenses
 # -a also packs each prefix as <build root>/OrcaCore-<version>-<platform>-<slice>.tar.xz.
 #
 # Platforms: ios. Adding one is a case in platform_slices and slice_args below and, when its
@@ -47,6 +48,21 @@ slice_args() {
     case "$PLATFORM" in
         ios ) SLICE_ARGS+=(-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET="$MIN_OS") ;;
     esac
+}
+
+# Copies the licence files of every dependency and of the libraries in deps_src into
+# <prefix>/share/licenses/<name>, so the binaries travel with their notices.
+collect_licenses() {
+    local deps_dir="$1" prefix="$2" src name f
+    for src in "$deps_dir"/dep_*-prefix/src/dep_* "$PROJECT_DIR"/deps_src/*; do
+        [[ -d "$src" && "$src" != *-build && "$src" != *-stamp ]] || continue
+        name="${src##*/}"; name="${name#dep_}"
+        for f in "$src"/LICENSE* "$src"/LICENCE* "$src"/COPYING* "$src"/COPYRIGHT* "$src"/NOTICE*; do
+            [[ -e "$f" ]] || continue
+            mkdir -p "$prefix/share/licenses/$name"
+            cp -R "$f" "$prefix/share/licenses/$name/"
+        done
+    done
 }
 
 while getopts ":P:dsap:t:o:c:j:h" opt; do
@@ -170,6 +186,7 @@ for slice in $SLICES; do
             "${EXTRA_CMAKE_ARGS[@]}"
         cmake --build "$SLICE_DIR/core"
         cmake --install "$SLICE_DIR/core"
+        collect_licenses "$SLICE_DIR/deps" "$DEPS_PREFIX"
     fi
 
     if [[ "$ARCHIVE" == "1" ]]; then
