@@ -128,6 +128,11 @@ option(ORCA_BUILD_PYTHON_STUBGEN_MODULE "Build importable Python module for pybi
 # tools or sandboxes. For headless builds, CI, and mobile platforms. Build the
 # dependencies with DEPS_CORE_ONLY to match.
 option(ORCA_CORE_ONLY "Build only the slicing core (libslic3r)" OFF)
+if (CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    # Only the slicing core is built for iOS, and apps link it statically.
+    set(ORCA_CORE_ONLY ON CACHE BOOL "" FORCE)
+    set(SLIC3R_STATIC ON CACHE BOOL "" FORCE)
+endif ()
 if (ORCA_CORE_ONLY)
     set(SLIC3R_GUI 0 CACHE BOOL "" FORCE)
     set(ORCA_BUILD_PYTHON_STUBGEN_MODULE OFF CACHE BOOL "" FORCE)
@@ -294,8 +299,15 @@ if (APPLE)
     endif ()
     set(CMAKE_FIND_FRAMEWORK LAST)
     set(CMAKE_FIND_APPBUNDLE LAST)
+    # CMake leaves CMAKE_SYSTEM_PROCESSOR empty for iOS; the one target architecture is
+    # what the check below means by it.
+    if (CMAKE_SYSTEM_NAME STREQUAL "iOS" AND NOT CMAKE_SYSTEM_PROCESSOR)
+        set(CMAKE_SYSTEM_PROCESSOR "${CMAKE_OSX_ARCHITECTURES}")
+    endif ()
     list(FIND CMAKE_OSX_ARCHITECTURES ${CMAKE_SYSTEM_PROCESSOR} _arch_idx)
-    if (CMAKE_OSX_ARCHITECTURES AND _arch_idx LESS 0)
+    # iOS is always a cross build: nothing built for it runs on the Mac (tests, the
+    # encoding check), whatever the architectures say.
+    if ((CMAKE_OSX_ARCHITECTURES AND _arch_idx LESS 0) OR CMAKE_SYSTEM_NAME STREQUAL "iOS")
         set(IS_CROSS_COMPILE TRUE)
     endif ()
     if (CMAKE_MACOSX_BUNDLE)
@@ -839,7 +851,10 @@ find_package(TBB REQUIRED)
 # The Intel TBB library will use the std::exception_ptr feature of C++11.
 # add_definitions(-DTBB_USE_CAPTURED_EXCEPTION=0)
 
-find_package(OpenSSL REQUIRED)
+# libslic3r needs OpenSSL for MD5 only, which iOS takes from CommonCrypto.
+if (NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    find_package(OpenSSL REQUIRED)
+endif ()
 
 if (SLIC3R_GUI)
     # LibDataChannel's installed export references its bundled dependencies,
