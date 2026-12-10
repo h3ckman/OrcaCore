@@ -1319,7 +1319,10 @@ if (NOT WIN32 AND NOT APPLE)
 endif()
 
 # Resources install target, configure fhs.hpp on UNIX
-if (WIN32)
+if (ORCA_CORE_ONLY)
+    # The slicing core installs as a CMake package, without the app's resources.
+    include(OrcaCorePackage)
+elseif (WIN32)
     install(DIRECTORY "${SLIC3R_RESOURCES_DIR}/" DESTINATION "./resources")
     if(ORCA_BUNDLED_UV_EXECUTABLE)
         install(PROGRAMS "${ORCA_BUNDLED_UV_EXECUTABLE}" DESTINATION "./resources/tools/uv" RENAME "${ORCA_BUNDLED_UV_FILENAME}")
@@ -1385,7 +1388,9 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
     install(FILES ${LIBRARY_FILES} DESTINATION "${CMAKE_INSTALL_PREFIX}/bin")
 endif ()
 
-install(FILES ${PROJECT_SOURCE_DIR}/LICENSE.txt DESTINATION ".")
+if (NOT ORCA_CORE_ONLY)
+    install(FILES ${PROJECT_SOURCE_DIR}/LICENSE.txt DESTINATION ".")
+endif ()
 configure_file(${LIBDIR}/dev-utils/platform/unix/fhs.hpp.in ${LIBDIR_BIN}/dev-utils/platform/unix/fhs.hpp)
 
 set (CPACK_PACKAGE_NAME "OrcaSlicer")
