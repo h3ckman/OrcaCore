@@ -1,0 +1,39 @@
+name: Core build problem
+description: An OrcaCore release or build_core.sh doesn't build, install, link or slice as it should
+labels: ["type:bug", "area:engine-build"]
+projects: ["h3ckman/1"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For problems with OrcaCore itself: building the core, the release archives, the OrcaCore CMake package. If the same slicing problem happens in the OrcaSlicer app, report it to [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer/issues) instead.
+  - type: input
+    id: release
+    attributes:
+      label: OrcaCore release or commit
+      placeholder: core-v2.5.3-r1
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform and slice
+      options:
+        - iOS device
+        - iOS simulator
+        - Other (say below)
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+      description: The command or CMake code you ran, and your Xcode, CMake and macOS versions if you built it.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The end of the build or configure output, from the first error.
+      render: text
