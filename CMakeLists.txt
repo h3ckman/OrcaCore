@@ -123,6 +123,17 @@ option(SLIC3R_ASAN              "Enable ASan on Clang and GCC" 0)
 
 # Python stubgen module
 option(ORCA_BUILD_PYTHON_STUBGEN_MODULE "Build importable Python module for pybind11-stubgen" ON)
+
+# The slicing core alone (libslic3r): no GUI, CLI, Python runtime, network libraries,
+# tools or sandboxes. For headless builds, CI, and mobile platforms. Build the
+# dependencies with DEPS_CORE_ONLY to match.
+option(ORCA_CORE_ONLY "Build only the slicing core (libslic3r)" OFF)
+if (ORCA_CORE_ONLY)
+    set(SLIC3R_GUI 0 CACHE BOOL "" FORCE)
+    set(ORCA_BUILD_PYTHON_STUBGEN_MODULE OFF CACHE BOOL "" FORCE)
+    set(SLIC3R_BUILD_SANDBOXES OFF CACHE BOOL "" FORCE)
+    set(ORCA_TOOLS OFF CACHE BOOL "" FORCE)
+endif ()
 set(ORCA_BUNDLED_UV_EXECUTABLE "" CACHE FILEPATH "Path to a uv executable to bundle for Python package installation. Leave empty to auto-download.")
 
 # Auto-download uv if not provided by the user.
@@ -163,7 +174,7 @@ if(FLATPAK AND NOT ORCA_BUNDLED_UV_EXECUTABLE AND EXISTS "${ORCA_UV_FLATPAK_BINA
     set(ORCA_BUNDLED_UV_EXECUTABLE "${ORCA_UV_FLATPAK_BINARY}")
 endif()
 
-if(NOT ORCA_BUNDLED_UV_EXECUTABLE)
+if(NOT ORCA_BUNDLED_UV_EXECUTABLE AND NOT ORCA_CORE_ONLY)
     if(NOT EXISTS "${ORCA_UV_BINARY}")
         # Select uv by TARGET arch. On macOS universal builds each leg sets a single
         # CMAKE_OSX_ARCHITECTURES (and the x86_64 leg cross-builds on an arm64 runner),
@@ -543,8 +554,11 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(THREADS_PREFER_PTHREAD_FLAG ON)
     find_package(Threads REQUIRED)
 
-    find_package(DBus REQUIRED)
-    include_directories(SYSTEM ${DBUS_INCLUDE_DIRS})
+    # D-Bus serves the GUI's desktop integration.
+    if (NOT ORCA_CORE_ONLY)
+        find_package(DBus REQUIRED)
+        include_directories(SYSTEM ${DBUS_INCLUDE_DIRS})
+    endif ()
 endif()
 
 if (CMAKE_COMPILER_IS_GNUCC OR CMAKE_COMPILER_IS_GNUXX)
@@ -826,7 +840,6 @@ find_package(TBB REQUIRED)
 # add_definitions(-DTBB_USE_CAPTURED_EXCEPTION=0)
 
 find_package(OpenSSL REQUIRED)
-find_package(CURL REQUIRED)
 
 if (SLIC3R_GUI)
     # LibDataChannel's installed export references its bundled dependencies,
@@ -860,10 +873,15 @@ if (SLIC3R_GUI)
 endif()
 
 
+find_package(ZLIB REQUIRED)
+
+# libcurl serves the GUI and the tools; the slicing core does no networking.
+if (NOT ORCA_CORE_ONLY)
+find_package(CURL REQUIRED)
+
 add_library(libcurl INTERFACE)
 target_link_libraries(libcurl INTERFACE CURL::libcurl)
 
-find_package(ZLIB REQUIRED)
 target_link_libraries(libcurl INTERFACE ZLIB::ZLIB)
 
 # Fixing curl's cmake config script bugs
@@ -894,6 +912,8 @@ if (SLIC3R_STATIC AND NOT SLIC3R_STATIC_EXCLUDE_CURL)
     endif()
 endif()
 
+endif () # NOT ORCA_CORE_ONLY
+
 ## OPTIONAL packages
 
 # Linux links the system libexpat when it is the pinned version; every other case
@@ -904,6 +924,7 @@ find_package(EXPAT 2.10.0 REQUIRED)
 
 find_package(PNG REQUIRED)
 
+if (NOT ORCA_CORE_ONLY)
 set(OpenGL_GL_PREFERENCE "LEGACY")
 find_package(OpenGL REQUIRED)
 
@@ -912,6 +933,7 @@ if(APPLE AND CMAKE_VERSION VERSION_GREATER_EQUAL "4.0")
 endif()
 
 find_package(glfw3 REQUIRED)
+endif () # NOT ORCA_CORE_ONLY
 
 # Find the Cereal serialization library
 find_package(cereal REQUIRED)
@@ -964,6 +986,8 @@ endforeach()
 
 find_package(NLopt 1.4 REQUIRED)
 
+# The embedded Python runtime serves the GUI's plugins.
+if (NOT ORCA_CORE_ONLY)
 # Use bundled Python from deps instead of system Python
 set(_bundled_python_version "3.12.13")
 set(_bundled_python_abi "312")
@@ -1043,6 +1067,7 @@ add_library(pybind11_embed INTERFACE)
 target_link_libraries(pybind11_embed INTERFACE pybind11_headers Python3::Python)
 target_compile_definitions(pybind11_embed INTERFACE PYBIND11_SIMPLE_GIL_MANAGEMENT)
 add_library(pybind11::embed ALIAS pybind11_embed)
+endif () # NOT ORCA_CORE_ONLY
 
 
 if(SLIC3R_STATIC)
@@ -1257,7 +1282,9 @@ endif ()
 add_subdirectory(src)
 set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT OrcaSlicer_app_gui)
 
-add_dependencies(gettext_make_pot hintsToPot)
+if (TARGET hintsToPot)
+    add_dependencies(gettext_make_pot hintsToPot)
+endif ()
 
 if(SLIC3R_BUILD_SANDBOXES)
     add_subdirectory(sandboxes)

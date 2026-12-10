@@ -17,10 +17,13 @@ add_subdirectory(Shiny)
 add_subdirectory(admesh)
 add_subdirectory(clipper2)
 add_subdirectory(glu-libtess)
-add_subdirectory(hidapi)
-add_subdirectory(hints)        # Hints library with utility executable
-add_subdirectory(imgui)
-add_subdirectory(imguizmo)
+# GUI only; hidapi also needs IOKit's HID API, which mobile platforms don't have.
+if (NOT ORCA_CORE_ONLY)
+    add_subdirectory(hidapi)
+    add_subdirectory(hints)        # Hints library with utility executable
+    add_subdirectory(imgui)
+    add_subdirectory(imguizmo)
+endif ()
 add_subdirectory(libigl)
 add_subdirectory(libnest2d)
 add_subdirectory(mcut)
