@@ -6,7 +6,7 @@
 #   -DCMAKE_OSX_SYSROOT=iphoneos | iphonesimulator
 #   -DCMAKE_OSX_ARCHITECTURES=arm64
 #   -DCMAKE_OSX_DEPLOYMENT_TARGET=<minimum iOS version>
-# build_release_ios.sh is the driver. Only the slicing core is built for iOS, so
+# build_core.sh -P ios is the driver. Only the slicing core is built for iOS, so
 # DEPS_CORE_ONLY is forced on.
 
 if (NOT CMAKE_OSX_SYSROOT)

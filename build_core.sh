@@ -1,29 +1,59 @@
 #!/bin/bash
-# Builds OrcaSlicer's slicing core (libslic3r) and its dependencies for iOS: the device,
-# the simulator, or both. Each slice gets its own build directory:
+# Builds OrcaSlicer's slicing core (libslic3r) and the dependencies it needs for one
+# platform, without the desktop app, into one relocatable prefix. A consumer sets
+# CMAKE_PREFIX_PATH to the prefix and calls find_package(OrcaCore).
+#
+# A platform builds one or more slices (an OS and CPU; iOS has device and simulator), each in
+# its own directory:
 #   <build root>/<slice>/deps   the dependencies (DEPS_CORE_ONLY), installed into
 #                               OrcaSlicer_dep/usr/local
 #   <build root>/<slice>/core   libslic3r (ORCA_CORE_ONLY), installed into the same prefix as
 #                               the OrcaCore CMake package
-# The prefix is then self-contained and relocatable: a consumer sets CMAKE_PREFIX_PATH to it
-# and calls find_package(OrcaCore). -a also packs it as <build root>/OrcaCore-<version>-<slice>.tar.xz.
-# Uses CMake's own iOS support and Ninja; needs Xcode, CMake, Ninja, and autoconf,
-# automake and libtool for GMP and MPFR (brew install cmake ninja autoconf automake libtool).
+# -a also packs each prefix as <build root>/OrcaCore-<version>-<platform>-<slice>.tar.xz.
+#
+# Platforms: ios. Adding one is a case in platform_slices and slice_args below and, when its
+# dependencies need settings of their own, deps/deps-<platform>.cmake (see deps-ios.cmake).
+#
+# Needs CMake, Ninja, and autoconf, automake and libtool for GMP and MPFR; for iOS, Xcode
+# (brew install cmake ninja autoconf automake libtool).
 
 set -e
 set -o pipefail
 SECONDS=0
 
-SLICES="simulator device"
+PLATFORM=""
+SLICES=""
 BUILD_TARGET="all"
-IOS_DEPLOYMENT_TARGET="17.0"
+MIN_OS=""
 BUILD_CONFIG="Release"
 BUILD_ROOT=""
-
 ARCHIVE=0
 
-while getopts ":dsap:t:o:c:j:h" opt; do
+# The slices a platform builds by default, and its minimum OS version.
+platform_slices() {
+    case "$PLATFORM" in
+        ios ) ALL_SLICES="device simulator"; MIN_OS="${MIN_OS:-17.0}" ;;
+        * ) echo "Unknown platform '$PLATFORM' (ios), aborting."; exit 1 ;;
+    esac
+}
+
+# The CMake arguments that select a slice's OS, CPU and SDK.
+slice_args() {
+    case "$PLATFORM/$1" in
+        ios/device )    SLICE_ARGS=(-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos) ;;
+        ios/simulator ) SLICE_ARGS=(-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator) ;;
+        * ) echo "Unknown slice '$1' for $PLATFORM ($ALL_SLICES), aborting."; exit 1 ;;
+    esac
+    case "$PLATFORM" in
+        ios ) SLICE_ARGS+=(-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET="$MIN_OS") ;;
+    esac
+}
+
+while getopts ":P:dsap:t:o:c:j:h" opt; do
   case "${opt}" in
+    P )
+        PLATFORM="$OPTARG"
+        ;;
     d )
         BUILD_TARGET="deps"
         ;;
@@ -34,14 +64,10 @@ while getopts ":dsap:t:o:c:j:h" opt; do
         ARCHIVE=1
         ;;
     p )
-        case "$OPTARG" in
-            simulator|device ) SLICES="$OPTARG" ;;
-            all ) SLICES="simulator device" ;;
-            * ) echo "Unknown platform $OPTARG (simulator, device or all), aborting."; exit 1 ;;
-        esac
+        SLICES="$OPTARG"
         ;;
     t )
-        IOS_DEPLOYMENT_TARGET="$OPTARG"
+        MIN_OS="$OPTARG"
         ;;
     o )
         BUILD_ROOT="$OPTARG"
@@ -52,13 +78,14 @@ while getopts ":dsap:t:o:c:j:h" opt; do
     j )
         export CMAKE_BUILD_PARALLEL_LEVEL="$OPTARG"
         ;;
-    h ) echo "Usage: ./build_release_ios.sh [-d|-s] [-p simulator|device|all] [-- CMAKE_ARGS...]"
+    h ) echo "Usage: ./build_core.sh -P <platform> [-d|-s] [-a] [-p <slice>|all] [-- CMAKE_ARGS...]"
+        echo "   -P: Platform: ios"
         echo "   -d: Build deps only"
         echo "   -s: Build the slicing core only (deps must be built)"
-        echo "   -a: Also pack each slice's prefix as <build root>/OrcaCore-<version>-<slice>.tar.xz"
-        echo "   -p: Platform: simulator, device, or all (default)"
-        echo "   -t: Minimum iOS version, default 17.0"
-        echo "   -o: Build root, default ./build_ios. Each slice builds in <root>/<slice>"
+        echo "   -a: Also pack each slice's prefix as <build root>/OrcaCore-<version>-<platform>-<slice>.tar.xz"
+        echo "   -p: Slice: for ios, device or simulator; default all"
+        echo "   -t: Minimum OS version; for ios, default 17.0"
+        echo "   -o: Build root, default ./build_<platform>. Each slice builds in <root>/<slice>"
         echo "   -c: Set CMake build configuration, default is Release"
         echo "   -j: Set the number of parallel build jobs (CMAKE_BUILD_PARALLEL_LEVEL)"
         echo "   -- CMAKE_ARGS...: passed last to both cmake configure steps"
@@ -78,16 +105,23 @@ shift $((OPTIND - 1))
 [[ "$1" == "--" ]] && shift
 EXTRA_CMAKE_ARGS=("$@")
 
+if [[ -z "$PLATFORM" ]]; then
+    echo "Name a platform with -P (ios), aborting."
+    exit 1
+fi
+platform_slices
+[[ -z "$SLICES" || "$SLICES" == "all" ]] && SLICES="$ALL_SLICES"
+
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
-BUILD_ROOT="${BUILD_ROOT:-$PROJECT_DIR/build_ios}"
+BUILD_ROOT="${BUILD_ROOT:-$PROJECT_DIR/build_$PLATFORM}"
 mkdir -p "$BUILD_ROOT"
 BUILD_ROOT="$(cd "$BUILD_ROOT" && pwd)"
 
-# Flags in the environment are for the Mac (Homebrew often sets LDFLAGS and CPPFLAGS);
-# CMake and the autotools recipes would apply them to the iOS build.
+# Flags in the environment are for the build machine (Homebrew often sets LDFLAGS and
+# CPPFLAGS); CMake and the autotools recipes would apply them to the target.
 unset CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
 
-for tool in cmake ninja xcrun autoreconf; do
+for tool in cmake ninja autoreconf; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "$tool not found, aborting (see the top of this script)."
         exit 1
@@ -95,42 +129,36 @@ for tool in cmake ninja xcrun autoreconf; do
 done
 
 for slice in $SLICES; do
-    case "$slice" in
-        simulator ) SYSROOT="iphonesimulator" ;;
-        device ) SYSROOT="iphoneos" ;;
-    esac
+    slice_args "$slice"
     SLICE_DIR="$BUILD_ROOT/$slice"
     DEPS_PREFIX="$SLICE_DIR/deps/OrcaSlicer_dep/usr/local"
-    IOS_ARGS=(
+    CMAKE_ARGS=(
         -G Ninja
-        -DCMAKE_SYSTEM_NAME=iOS
-        -DCMAKE_OSX_SYSROOT="$SYSROOT"
-        -DCMAKE_OSX_ARCHITECTURES=arm64
-        -DCMAKE_OSX_DEPLOYMENT_TARGET="$IOS_DEPLOYMENT_TARGET"
+        "${SLICE_ARGS[@]}"
         -DCMAKE_BUILD_TYPE="$BUILD_CONFIG"
         -DSLIC3R_CAD=OFF
     )
 
     if [[ "$BUILD_TARGET" == "all" || "$BUILD_TARGET" == "deps" ]]; then
-        echo "** Building deps for iOS $slice in $SLICE_DIR/deps"
+        echo "** Building deps for $PLATFORM $slice in $SLICE_DIR/deps"
         # Configured from the build directory, so the dependency patches see that it
         # may lie outside this git work tree.
         mkdir -p "$SLICE_DIR/deps"
         (
             cd "$SLICE_DIR/deps"
-            cmake -S "$PROJECT_DIR/deps" -B . "${IOS_ARGS[@]}" \
+            cmake -S "$PROJECT_DIR/deps" -B . "${CMAKE_ARGS[@]}" \
                 -DDEP_DOWNLOAD_DIR="$BUILD_ROOT/DL_CACHE" "${EXTRA_CMAKE_ARGS[@]}"
             cmake --build . --target deps
         )
     fi
 
     if [[ "$BUILD_TARGET" == "all" || "$BUILD_TARGET" == "slicer" ]]; then
-        echo "** Building the slicing core for iOS $slice in $SLICE_DIR/core"
+        echo "** Building the slicing core for $PLATFORM $slice in $SLICE_DIR/core"
         if [[ ! -d "$DEPS_PREFIX" ]]; then
             echo "No dependencies in $DEPS_PREFIX; build them first (-d)."
             exit 1
         fi
-        cmake -S "$PROJECT_DIR" -B "$SLICE_DIR/core" "${IOS_ARGS[@]}" \
+        cmake -S "$PROJECT_DIR" -B "$SLICE_DIR/core" "${CMAKE_ARGS[@]}" \
             -DCMAKE_PREFIX_PATH="$DEPS_PREFIX" \
             -DCMAKE_FIND_ROOT_PATH="$DEPS_PREFIX" \
             -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=BOTH \
@@ -146,7 +174,7 @@ for slice in $SLICES; do
 
     if [[ "$ARCHIVE" == "1" ]]; then
         version=$(sed -n 's/^set(SoftFever_VERSION "\(.*\)")/\1/p' "$PROJECT_DIR/version.inc")
-        archive="$BUILD_ROOT/OrcaCore-$version-ios-$slice.tar.xz"
+        archive="$BUILD_ROOT/OrcaCore-$version-$PLATFORM-$slice.tar.xz"
         echo "** Packing $archive"
         tar -C "$DEPS_PREFIX" -cJf "$archive" .
         shasum -a 256 "$archive" | cut -d' ' -f1 > "$archive.sha256"
