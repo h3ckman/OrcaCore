@@ -1,0 +1,43 @@
+# OrcaCore: OrcaSlicer's slicing core, libslic3r, installed by an ORCA_CORE_ONLY build
+# (OrcaCorePackage.cmake). Finds libslic3r's dependencies in the same prefix, the way Orca's
+# own build does, then defines OrcaCore::libslic3r.
+#   find_package(OrcaCore CONFIG REQUIRED)
+#   target_link_libraries(app PRIVATE OrcaCore::libslic3r)
+# OrcaCore_DATA_DIR is the data libslic3r reads while slicing (info, flush) and the profiles.
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/modules")
+set(OrcaCore_DATA_DIR "${PACKAGE_PREFIX_DIR}/@CMAKE_INSTALL_DATADIR@/OrcaSlicer")
+
+set(Boost_USE_STATIC_LIBS ON)
+set(Boost_NO_SYSTEM_PATHS TRUE)
+set(TBB_STATIC 1)
+set(OPENVDB_USE_STATIC_LIBS ON)
+set(USE_BLOSC TRUE)
+set(OpenCASCADE_DIR "${PACKAGE_PREFIX_DIR}/lib/cmake/occt")
+
+find_dependency(Threads)
+find_dependency(Boost 1.83.0 CONFIG COMPONENTS system filesystem thread log log_setup locale
+                regex chrono atomic date_time iostreams program_options nowide)
+find_dependency(Eigen3 5.0.1)
+find_dependency(TBB)
+find_dependency(ZLIB)
+find_dependency(PNG)
+find_dependency(JPEG)
+find_dependency(cereal)
+find_dependency(NLopt 1.4)
+find_dependency(libnoise)
+find_dependency(Qhull 7.2)
+find_dependency(OpenVDB 5.0 COMPONENTS openvdb)
+find_dependency(CGAL 6.2)
+find_dependency(OpenCV COMPONENTS core)
+find_dependency(assimp)
+find_dependency(OpenCASCADE)
+find_dependency(Draco)
+if (NOT TARGET cereal::cereal AND TARGET cereal)
+    add_library(cereal::cereal ALIAS cereal)
+endif ()
+
+include("${CMAKE_CURRENT_LIST_DIR}/OrcaCoreTargets.cmake")
+check_required_components(OrcaCore)
