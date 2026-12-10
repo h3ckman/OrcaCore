@@ -6,6 +6,15 @@ else()
     set(_patch_command "")
 endif()
 
+# oneTBB 2021.5 strips "-Werror" from CMAKE_CXX_FLAGS without allowing for the
+# "-Werror=<warning>" form, so the iOS availability guard reaches the compiler as a bare
+# "=partial-availability" and nothing compiles. TBB calls no SDK API that the guard
+# protects; the deployment target, sysroot and architecture travel separately.
+set(_tbb_flags "")
+if (DEPS_IOS)
+    set(_tbb_flags "-DCMAKE_CXX_FLAGS=" "-DCMAKE_C_FLAGS=")
+endif ()
+
 orcaslicer_add_cmake_project(
     TBB
     URL "https://github.com/oneapi-src/oneTBB/archive/refs/tags/v2021.5.0.zip"
@@ -20,6 +29,7 @@ orcaslicer_add_cmake_project(
         -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF
         -DCMAKE_POSITION_INDEPENDENT_CODE=ON
         -DCMAKE_DEBUG_POSTFIX=_debug
+        ${_tbb_flags}
 )
 
 if (MSVC)
