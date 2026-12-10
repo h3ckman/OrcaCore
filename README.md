@@ -31,7 +31,7 @@ These are OrcaSlicer's. Questions about slicing, settings and profiles belong th
 
 Everything OrcaSlicer's engine does when it slices: [calibration patterns](https://www.orcaslicer.com/wiki/calibration_guide), [precise walls](https://www.orcaslicer.com/wiki/quality_settings_precision#precise-wall) and [seams](https://www.orcaslicer.com/wiki/quality_settings_seam), [overhang](https://www.orcaslicer.com/wiki/quality_settings_overhangs) and [support](https://www.orcaslicer.com/wiki#support-settings) generation, tree supports, adaptive layers, and the [printer profiles](https://github.com/OrcaSlicer/OrcaSlicer/tree/main/resources/profiles) for Bambu Lab, Prusa, Creality, Voron and more. What this fork adds:
 
-- **A core per platform.** iOS (arm64 device and simulator) today. macOS, Android and WebAssembly are planned, each as its own dependency settings (`deps/deps-<platform>.cmake`) in the same build.
+- **A core per platform.** iOS (arm64 device and simulator) today; macOS next, then Android (arm64-v8a and x86_64) and WebAssembly ([#5](https://github.com/h3ckman/OrcaCore/issues/5)). Each is its own dependency settings (`deps/deps-<platform>.cmake`) in the same build. This repo publishes the raw core; ready-to-use packages for app developers (SwiftPM, Maven Central, npm) come from [SlicerKit](https://github.com/h3ckman/SlicerKit).
 - **A relocatable CMake package.** Unpack it anywhere and `find_package(OrcaCore)`; it brings libslic3r, its dependencies, their headers and the data the engine reads (profiles, `info`, `flush`).
 - **One release per OrcaSlicer version,** with an archive and SHA-256 per platform and slice, built in CI from a tag.
 - **Licences included:** OrcaSlicer's and every bundled dependency's, inside each archive.
