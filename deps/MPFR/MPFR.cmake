@@ -32,8 +32,11 @@ else ()
         BUILD_IN_SOURCE ON
         CONFIGURE_COMMAND autoreconf -f -i && 
                           env "CC=${CMAKE_C_COMPILER}" "CXX=${CMAKE_CXX_COMPILER}" "CFLAGS=${_gmp_ccflags}" "CXXFLAGS=${_gmp_ccflags}" "LDFLAGS=${CMAKE_EXE_LINKER_FLAGS}" ./configure ${_cross_compile_arg} --prefix=${DESTDIR} --enable-shared=no --enable-static=yes --with-gmp=${DESTDIR} ${_gmp_build_tgt}
-        BUILD_COMMAND make -j
-        INSTALL_COMMAND make install
+        # Only src/: the library and its headers. autoreconf leaves the manual in
+        # doc/ older than its sources, so a full make rebuilds it with makeinfo, which
+        # isn't installed everywhere.
+        BUILD_COMMAND make -j -C src
+        INSTALL_COMMAND make -C src install
         DEPENDS dep_GMP
     )
 endif ()
