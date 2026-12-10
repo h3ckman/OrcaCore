@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Community Support (Discord channel)
+  - name: OrcaSlicer app bugs and feature ideas
+    url: https://github.com/OrcaSlicer/OrcaSlicer/issues
+    about: This fork builds OrcaSlicer's engine only. Problems with the app, or with slicing that OrcaSlicer itself shows, belong there.
+  - name: OrcaSlicer help (Discord)
     url: https://discord.gg/P4VE9UY9gJ
-    about: Please ask and answer support "how do I?"questions here.
-  - name: Discussion Forum
-    url: https://github.com/OrcaSlicer/OrcaSlicer/discussions
-    about: Please raise ideas and feature suggestions here.
+    about: Questions about slicer settings and profiles.
