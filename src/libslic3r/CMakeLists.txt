@@ -639,6 +639,10 @@ add_library(libslic3r_cgal STATIC
     Triangulation.hpp Triangulation.cpp
 )
 target_include_directories(libslic3r_cgal PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+if (CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    # MD5 from CommonCrypto, as for libslic3r below.
+    target_include_directories(libslic3r_cgal BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/compat/ios)
+endif ()
 
 # Reset compile options of libslic3r_cgal. Despite it being linked privately, CGAL options
 # (-frounding-math) still propagate to dependent libs which is not desired.
@@ -790,8 +794,15 @@ target_link_libraries(libslic3r
         TBB::tbb
         TBB::tbbmalloc
         ZLIB::ZLIB
-        OpenSSL::Crypto
     )
+
+if (CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    # OpenSSL isn't built for iOS. libslic3r uses it for MD5 only; compat/ios maps those
+    # calls onto CommonCrypto.
+    target_include_directories(libslic3r BEFORE PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/compat/ios)
+else ()
+    target_link_libraries(libslic3r PRIVATE OpenSSL::Crypto)
+endif ()
 
 if (APPLE)
     find_library(FOUNDATION Foundation REQUIRED)
