@@ -12,11 +12,12 @@
 #                               under share/licenses
 # -a also packs each prefix as <build root>/OrcaCore-<version>-<platform>-<slice>.tar.xz.
 #
-# Platforms: ios. Adding one is a case in platform_slices and slice_args below and, when its
-# dependencies need settings of their own, deps/deps-<platform>.cmake (see deps-ios.cmake).
+# Platforms: ios, macos. Adding one is a case in platform_slices and slice_args below and,
+# when its dependencies need settings of their own, deps/deps-<platform>.cmake (see
+# deps-ios.cmake).
 #
-# Needs CMake, Ninja, and autoconf, automake and libtool for GMP and MPFR; for iOS, Xcode
-# (brew install cmake ninja autoconf automake libtool).
+# Needs CMake, Ninja, and autoconf, automake and libtool for GMP and MPFR; for iOS and
+# macOS, Xcode (brew install cmake ninja autoconf automake libtool).
 
 set -e
 set -o pipefail
@@ -34,7 +35,8 @@ ARCHIVE=0
 platform_slices() {
     case "$PLATFORM" in
         ios ) ALL_SLICES="device simulator"; MIN_OS="${MIN_OS:-17.0}" ;;
-        * ) echo "Unknown platform '$PLATFORM' (ios), aborting."; exit 1 ;;
+        macos ) ALL_SLICES="arm64"; MIN_OS="${MIN_OS:-14.0}" ;;
+        * ) echo "Unknown platform '$PLATFORM' (ios, macos), aborting."; exit 1 ;;
     esac
 }
 
@@ -43,10 +45,13 @@ slice_args() {
     case "$PLATFORM/$1" in
         ios/device )    SLICE_ARGS=(-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos) ;;
         ios/simulator ) SLICE_ARGS=(-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator) ;;
+        # iOS forces the core-only builds on; on macOS they are options, off for the app.
+        macos/arm64 )   SLICE_ARGS=(-DCMAKE_OSX_ARCHITECTURES=arm64 -DDEPS_CORE_ONLY=ON -DORCA_CORE_ONLY=ON) ;;
         * ) echo "Unknown slice '$1' for $PLATFORM ($ALL_SLICES), aborting."; exit 1 ;;
     esac
     case "$PLATFORM" in
         ios ) SLICE_ARGS+=(-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET="$MIN_OS") ;;
+        macos ) SLICE_ARGS+=(-DCMAKE_OSX_SYSROOT=macosx -DCMAKE_OSX_DEPLOYMENT_TARGET="$MIN_OS") ;;
     esac
 }
 
@@ -95,12 +100,12 @@ while getopts ":P:dsap:t:o:c:j:h" opt; do
         export CMAKE_BUILD_PARALLEL_LEVEL="$OPTARG"
         ;;
     h ) echo "Usage: ./build_core.sh -P <platform> [-d|-s] [-a] [-p <slice>|all] [-- CMAKE_ARGS...]"
-        echo "   -P: Platform: ios"
+        echo "   -P: Platform: ios or macos"
         echo "   -d: Build deps only"
         echo "   -s: Build the slicing core only (deps must be built)"
         echo "   -a: Also pack each slice's prefix as <build root>/OrcaCore-<version>-<platform>-<slice>.tar.xz"
-        echo "   -p: Slice: for ios, device or simulator; default all"
-        echo "   -t: Minimum OS version; for ios, default 17.0"
+        echo "   -p: Slice: for ios, device or simulator; for macos, arm64; default all"
+        echo "   -t: Minimum OS version; default 17.0 for ios, 14.0 for macos"
         echo "   -o: Build root, default ./build_<platform>. Each slice builds in <root>/<slice>"
         echo "   -c: Set CMake build configuration, default is Release"
         echo "   -j: Set the number of parallel build jobs (CMAKE_BUILD_PARALLEL_LEVEL)"
@@ -122,7 +127,7 @@ shift $((OPTIND - 1))
 EXTRA_CMAKE_ARGS=("$@")
 
 if [[ -z "$PLATFORM" ]]; then
-    echo "Name a platform with -P (ios), aborting."
+    echo "Name a platform with -P (ios or macos), aborting."
     exit 1
 fi
 platform_slices
