@@ -13,7 +13,7 @@ OrcaSlicer's slicing engine, without the desktop app: built for platforms the ap
 >
 > **Purpose:** let apps embed OrcaSlicer's slicing core (libslic3r) on platforms the desktop app doesn't cover. It's built first for [SlicerKit](https://github.com/h3ckman/SlicerKit), an open-source Swift slicing library, and anyone can use the releases. The aim is to offer this build to OrcaSlicer upstream; if they take it, this fork shrinks to nothing.
 >
-> - **Added:** a core-only build (`DEPS_CORE_ONLY`, `ORCA_CORE_ONLY`) for each platform, starting with iOS (device and simulator); the core installed as a relocatable CMake package, `OrcaCore`, with its dependencies' licences; `build_core.sh`; a release workflow; a few portability fixes. Each is one commit, guarded so desktop builds are unchanged.
+> - **Added:** a core-only build (`DEPS_CORE_ONLY`, `ORCA_CORE_ONLY`) for each platform, for iOS (device and simulator) and macOS (arm64); the core installed as a relocatable CMake package, `OrcaCore`, with its dependencies' licences; `build_core.sh`; a release workflow; a few portability fixes. Each is one commit, guarded so desktop builds are unchanged.
 > - **Not built or released here:** the desktop app (GUI, 3D view, printer connections, network plugins). Its source is left as is, so every OrcaSlicer release rebases cleanly.
 > - **Unchanged:** slicing. The G-code is OrcaSlicer's, from the same settings and profiles.
 >
@@ -31,7 +31,7 @@ These are OrcaSlicer's. Questions about slicing, settings and profiles belong th
 
 Everything OrcaSlicer's engine does when it slices: [calibration patterns](https://www.orcaslicer.com/wiki/calibration_guide), [precise walls](https://www.orcaslicer.com/wiki/quality_settings_precision#precise-wall) and [seams](https://www.orcaslicer.com/wiki/quality_settings_seam), [overhang](https://www.orcaslicer.com/wiki/quality_settings_overhangs) and [support](https://www.orcaslicer.com/wiki#support-settings) generation, tree supports, adaptive layers, and the [printer profiles](https://github.com/OrcaSlicer/OrcaSlicer/tree/main/resources/profiles) for Bambu Lab, Prusa, Creality, Voron and more. What this fork adds:
 
-- **A core per platform.** iOS (arm64 device and simulator) today; macOS next, then Android (arm64-v8a and x86_64) and WebAssembly ([#5](https://github.com/h3ckman/OrcaCore/issues/5)). Each is its own dependency settings (`deps/deps-<platform>.cmake`) in the same build. This repo publishes the raw core; ready-to-use packages for app developers (SwiftPM, Maven Central, npm) come from [SlicerKit](https://github.com/h3ckman/SlicerKit).
+- **A core per platform.** iOS (arm64 device and simulator, iOS 17 and later) and macOS (arm64, macOS 14 and later) today; Android (arm64-v8a and x86_64) and WebAssembly next ([#5](https://github.com/h3ckman/OrcaCore/issues/5)). Each is a case in `build_core.sh` and, where it needs them, its own dependency settings (`deps/deps-<platform>.cmake`), in the same build. This repo publishes the raw core; ready-to-use packages for app developers (SwiftPM, Maven Central, npm) come from [SlicerKit](https://github.com/h3ckman/SlicerKit).
 - **A relocatable CMake package.** Unpack it anywhere and `find_package(OrcaCore)`; it brings libslic3r, its dependencies, their headers and the data the engine reads (profiles, `info`, `flush`).
 - **One release per OrcaSlicer version,** with an archive and SHA-256 per platform and slice, built in CI from a tag.
 - **Licences included:** OrcaSlicer's and every bundled dependency's, inside each archive.
@@ -71,7 +71,7 @@ target_link_libraries(my_engine PRIVATE OrcaCore::libslic3r)
 # OrcaCore_DATA_DIR: profiles, info and flush, for the engine at run time
 ```
 
-For iOS, configure with CMake's own iOS support (`-DCMAKE_SYSTEM_NAME=iOS`, `-DCMAKE_OSX_SYSROOT=iphoneos` or `iphonesimulator`, `-DCMAKE_OSX_ARCHITECTURES=arm64`). libslic3r's C++ API isn't stable between OrcaSlicer versions, so wrap it in your own interface; [SlicerKit's shim](https://github.com/h3ckman/SlicerKit/tree/main/engines/orca/shim) is one example.
+For iOS, configure with CMake's own iOS support (`-DCMAKE_SYSTEM_NAME=iOS`, `-DCMAKE_OSX_SYSROOT=iphoneos` or `iphonesimulator`, `-DCMAKE_OSX_ARCHITECTURES=arm64`). For macOS, build for arm64. Every library in the archive is static. libslic3r's C++ API isn't stable between OrcaSlicer versions, so wrap it in your own interface; [SlicerKit's shim](https://github.com/h3ckman/SlicerKit/tree/main/engines/orca/shim) is one example.
 
 # How to Compile
 
@@ -80,9 +80,10 @@ On a Mac with Xcode, CMake, Ninja, autoconf, automake and libtool (`brew install
 ```bash
 ./build_core.sh -P ios -o ../orca-core-build          # both slices; -p device or -p simulator for one
 ./build_core.sh -P ios -p device -a -o ../orca-core-build   # -a also packs the archive and its SHA-256
+./build_core.sh -P macos -o ../orca-core-build        # one slice, arm64
 ```
 
-Each slice gets `<build root>/<slice>/deps` (the dependencies) and `<build root>/<slice>/core` (libslic3r), both installed into one prefix, `<build root>/<slice>/deps/OrcaSlicer_dep/usr/local`. The first build of a slice takes 15 minutes on a recent Mac to an hour on CI runners; `./build_core.sh -h` lists the options. Keep the build root outside the clone. Building the OrcaSlicer app itself: [OrcaSlicer's wiki](https://www.orcaslicer.com/wiki/how_to_build).
+Each slice gets `<build root>/<slice>/deps` (the dependencies) and `<build root>/<slice>/core` (libslic3r), both installed into one prefix, `<build root>/<slice>/deps/OrcaSlicer_dep/usr/local`. The first build of a slice takes 15 minutes on a recent Mac to an hour on CI runners; `./build_core.sh -h` lists the options. Keep the build root outside the clone, in a path without parentheses (libpng's build breaks on them). Building the OrcaSlicer app itself: [OrcaSlicer's wiki](https://www.orcaslicer.com/wiki/how_to_build).
 
 # Klipper Note
 
