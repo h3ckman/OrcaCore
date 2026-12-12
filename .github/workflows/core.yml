@@ -53,6 +53,7 @@ jobs:
         include:
           - { platform: ios, slice: device, runner: "${{ vars.MACOS_RUNNER || 'macos-26' }}" }
           - { platform: ios, slice: simulator, runner: "${{ vars.MACOS_RUNNER || 'macos-26' }}" }
+          - { platform: macos, slice: arm64, runner: "${{ vars.MACOS_RUNNER || 'macos-26' }}" }
     env:
       XCODE_VERSION: ${{ vars.XCODE_VERSION }}   # e.g. "27.1"; empty = the image default
     steps:
