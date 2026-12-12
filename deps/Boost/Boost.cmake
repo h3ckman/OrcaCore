@@ -22,8 +22,13 @@ endif ()
 # The slicing core doesn't use Boost.Python, and a cross build must not find the host's
 # Python for it.
 set(_boost_excluded "contract|fiber|numpy|stacktrace|wave|test")
+# Nor Boost.Iostreams' LZMA filters. On macOS, Boost otherwise takes lzma.h from Homebrew
+# and the library from the SDK, and the installed package then needs Homebrew's header to
+# be found by every consumer.
+set(_boost_lzma_line "")
 if (DEPS_CORE_ONLY)
     set(_boost_excluded "${_boost_excluded}|python")
+    set(_boost_lzma_line "-DBOOST_IOSTREAMS_ENABLE_LZMA:BOOL=OFF")
 endif ()
 
 set(_options "")
@@ -58,6 +63,7 @@ orcaslicer_add_cmake_project(Boost
         -DBUILD_TESTING:BOOL=OFF
         -DBOOST_IOSTREAMS_ENABLE_BZIP2:BOOL=OFF # avoid libbz2 soname differences in AppImage builds
         -DBOOST_IOSTREAMS_ENABLE_ZSTD:BOOL=OFF
+        "${_boost_lzma_line}"
         "${_context_abi_line}"
         "${_context_arch_line}"
         "${_context_impl_line}"
