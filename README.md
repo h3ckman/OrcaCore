@@ -56,7 +56,7 @@ OrcaCore follows OrcaSlicer's **stable** releases, never betas or nightlies. A r
 
 | OrcaCore | OrcaSlicer | Branch | Platforms |
 |---|---|---|---|
-| [`core-v2.5.3-r1`](https://github.com/h3ckman/OrcaCore/releases/tag/core-v2.5.3-r1) | [v2.5.3](https://github.com/OrcaSlicer/OrcaSlicer/releases/tag/v2.5.3) | [`core/v2.5.3`](https://github.com/h3ckman/OrcaCore/tree/core/v2.5.3) | iOS (device, simulator) |
+| [`core-v2.5.3-r5`](https://github.com/h3ckman/OrcaCore/releases/tag/core-v2.5.3-r5) | [v2.5.3](https://github.com/OrcaSlicer/OrcaSlicer/releases/tag/v2.5.3) | [`core/v2.5.3`](https://github.com/h3ckman/OrcaCore/tree/core/v2.5.3) | iOS (device, simulator), macOS (arm64) |
 
 When OrcaSlicer publishes a stable release, our commits are rebased onto it as `core/<tag>` and released as `core-v<version>-r1` once the build passes. Until then, the newest OrcaCore matches an older OrcaSlicer; this table says which.
 
