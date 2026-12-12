@@ -69,6 +69,13 @@ else ()
         set(_gmp_build_tgt "") # let it guess
     endif()
 
+    # The core builds take the library only. When checkout timestamps make GMP's manual
+    # look stale, make rebuilds it with makeinfo, which isn't installed everywhere.
+    set(_gmp_make_args "")
+    if (DEPS_CORE_ONLY)
+        set(_gmp_make_args MAKEINFO=true)
+    endif ()
+
     set(_cross_compile_arg "")
     if (CMAKE_CROSSCOMPILING)
         # TOOLCHAIN_PREFIX should be defined in the toolchain file
@@ -86,7 +93,7 @@ else ()
         PATCH_COMMAND git apply ${GMP_DIRECTORY_FLAG} --verbose ${CMAKE_CURRENT_LIST_DIR}/0001-GMP_GCC15.patch
         BUILD_IN_SOURCE ON
         CONFIGURE_COMMAND  env "CC=${CMAKE_C_COMPILER}" "CXX=${CMAKE_CXX_COMPILER}" "CFLAGS=${_gmp_ccflags}" "CXXFLAGS=${_gmp_ccflags}" "LDFLAGS=${CMAKE_EXE_LINKER_FLAGS}" ./configure ${_cross_compile_arg} --enable-shared=no --enable-cxx=yes --enable-static=yes "--prefix=${DESTDIR}" ${_gmp_build_tgt}
-        BUILD_COMMAND     make -j
-        INSTALL_COMMAND   make install
+        BUILD_COMMAND     make -j ${_gmp_make_args}
+        INSTALL_COMMAND   make install ${_gmp_make_args}
     )
 endif ()
