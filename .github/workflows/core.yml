@@ -12,17 +12,17 @@
 # Dependency cache: each slice's dependencies (Boost, TBB, CGAL…; most of the hour a slice
 # takes) are cached as an installed prefix, with their licences, keyed on deps/, this
 # build script, the runner image and the Xcode version. A tag run can only restore caches
-# saved on the default branch (GitHub scopes a cache to its ref), so pushes to core/**
-# branches, the weekly run and manual runs build and save it, and tags only restore it.
-# Before tagging a new core/<tag> branch, make it the default and let its push run finish.
-# Pushes to core/** build and check everything but publish nothing.
+# saved on the default branch (GitHub scopes a cache to its ref), so the weekly run and
+# manual runs build and save it, and tags only restore it. Branch pushes start nothing:
+# Mac jobs run only for tags, the weekly run and manual starts.
+# Before tagging a new core/<tag> branch, make it the default, then start this workflow on
+# it (gh workflow run core.yml --repo h3ckman/OrcaCore --ref core/<tag>) and let that run
+# finish. A manual run builds and checks everything but publishes nothing.
 name: Core
 
 on:
   push:
     tags: ["core-v*"]
-    branches: ["core/**"]
-    paths-ignore: ["**.md", ".github/ISSUE_TEMPLATE/**", ".github/workflows/rebase_check.yml"]
   schedule:
     - cron: "17 6 * * 1"   # weekly: keeps the default branch's dependency cache from expiring
   workflow_dispatch:
@@ -110,6 +110,7 @@ jobs:
         if: github.event_name != 'schedule'
         run: |
           lic="$RUNNER_TEMP/core/${{ matrix.slice }}/deps/OrcaSlicer_dep/usr/local/share/licenses"
+          # shellcheck disable=SC2012 # lists the licence folders for the log; names are plain
           ls "$lic" | tr '\n' ' '; echo
           for d in Boost CGAL Eigen GMP MPFR OCCT OpenCV Qhull TBB; do
             [[ -d "$lic/$d" ]] || { echo "::error::No licence for $d in the package"; exit 1; }
