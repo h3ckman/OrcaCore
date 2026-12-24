@@ -18,20 +18,28 @@
 # Before tagging a new core/<tag> branch, make it the default, then start this workflow on
 # it (gh workflow run core.yml --repo h3ckman/OrcaCore --ref core/<tag>) and let that run
 # finish. A manual run builds and checks everything but publishes nothing.
+#
+# Mac runners are scarce: GitHub cancels a job no runner picks up within about 15 minutes
+# ("not acquired by Runner"), and fires the weekly schedule hours late when busy. So the
+# Tuesday and Wednesday schedule starts only a small Linux job, which re-runs the failed
+# jobs of that week's scheduled run once, if one of its builds never got a runner.
 name: Core
 
 on:
   push:
     tags: ["core-v*"]
   schedule:
-    - cron: "17 6 * * 1"   # weekly: keeps the default branch's dependency cache from expiring
+    - cron: "17 6 * * 1"     # weekly: keeps the default branch's dependency cache from expiring
+    - cron: "47 13 * * 2,3"  # the re-run job only (see the header)
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# The re-run job gets a group of its own: in the builds' group it would cancel a late
+# Monday run, and the re-run it starts would cancel it.
 concurrency:
-  group: core-${{ github.ref }}
+  group: core-${{ github.ref }}${{ github.event.schedule == '47 13 * * 2,3' && '-rerun' || '' }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 defaults:
@@ -41,6 +49,7 @@ defaults:
 jobs:
   build:
     name: Build (${{ matrix.platform }} ${{ matrix.slice }})
+    if: github.event.schedule != '47 13 * * 2,3'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 345
     strategy:
@@ -126,6 +135,35 @@ jobs:
             ${{ runner.temp }}/core/OrcaCore-*.tar.xz.sha256
           if-no-files-found: error
           retention-days: 7
+
+  # A run whose build jobs all ran (passed or failed on their own) is left alone, and so is
+  # one already re-run (attempt 2 or later), so each Monday gets one re-run at most.
+  rerun:
+    name: Re-run the Monday builds that got no runner
+    if: github.event.schedule == '47 13 * * 2,3'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write   # the re-run
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Re-run once
+        run: |
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/core.yml/runs?event=schedule&branch=$GITHUB_REF_NAME&status=failure&per_page=10" \
+            --jq '.workflow_runs[] | select(.run_attempt == 1 and (now - (.created_at | fromdateiso8601)) < 3 * 86400) | .id')
+          [[ -n "$runs" ]] || { echo "No failed scheduled run in the last 3 days." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
+          for id in $runs; do
+            url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
+            stuck=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" \
+              --jq '[.jobs[] | select((.name | startswith("Build (")) and .conclusion == "cancelled" and (.runner_name // "") == "")] | length')
+            if (( stuck > 0 )); then
+              echo "$url: $stuck build job(s) got no runner; re-running its failed jobs." | tee -a "$GITHUB_STEP_SUMMARY"
+              gh run rerun "$id" --failed --repo "$GITHUB_REPOSITORY"
+            else
+              echo "$url failed with a runner; left for a person to read." | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          done
 
   release:
     name: Publish the release
